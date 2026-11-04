@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     name: Maven Build and JaCoCo
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Source Code
