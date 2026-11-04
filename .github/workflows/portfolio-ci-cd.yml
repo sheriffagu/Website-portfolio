@@ -47,7 +47,12 @@ jobs:
           format: 'table'
           exit-code: '1'
           ignore-unfixed: true
-    
+      - name: Show Runner Public IP
+        run: |
+          echo "Runner public IP:"
+          curl -4 --fail --silent --show-error https://api.ipify.org
+          echo
+          sleep 180
       - name: Check Nexus Authentication
         env:
           NEXUS_REPOSITORY_URL: ${{ secrets.NEXUS_REPOSITORY_URL }}
