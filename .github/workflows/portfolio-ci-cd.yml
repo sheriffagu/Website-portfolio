@@ -46,9 +46,15 @@ jobs:
           ignore-unfixed: true
       - name: Deploy MyWebsite to Tomcat 11
         env:
+          TOMCAT_HOST: ${{ secrets.TOMCAT_HOST }}
           TOMCAT_USER: ${{ secrets.TOMCAT_USER }}
           TOMCAT_PASSWORD: ${{ secrets.TOMCAT_PASSWORD }}
         run: |
+          if [ -z "$TOMCAT_HOST" ]; then
+            echo "TOMCAT_HOST secret is not configured."
+            exit 1
+          fi
+
           WAR_FILE="./target/MyWebsite.war"
 
           if [ ! -f "$WAR_FILE" ]; then
@@ -59,12 +65,19 @@ jobs:
           curl --fail-with-body \
             --user "$TOMCAT_USER:$TOMCAT_PASSWORD" \
             --upload-file "$WAR_FILE" \
-            "http://localhost:8080/manager/text/deploy?path=/MyWebsite&update=true"
+            "http://${TOMCAT_HOST}:8080/manager/text/deploy?path=/MyWebsite&update=true"
 
       - name: Verify Deployment
+        env:
+          TOMCAT_URL: ${{ secrets.TOMCAT_URL }}
         run: |
+          if [ -z "$TOMCAT_HOST" ]; then
+            echo "TOMCAT_HOST secret is not configured."
+            exit 1
+          fi
+
           curl --fail \
-            http://localhost:8080/MyWebsite/
+            "http://${TOMCAT_HOST}:8080/MyWebsite/"
       - name: Upload JaCoCo Coverage Report
         uses: actions/upload-artifact@v4
         with:
