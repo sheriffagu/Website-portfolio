@@ -55,6 +55,12 @@ jobs:
             exit 1
           fi
 
+          case "$TOMCAT_HOST" in
+            http://*|https://*) TOMCAT_BASE_URL="${TOMCAT_HOST%/}" ;;
+            *:*) TOMCAT_BASE_URL="http://${TOMCAT_HOST%/}" ;;
+            *) TOMCAT_BASE_URL="http://${TOMCAT_HOST}:8080" ;;
+          esac
+
           WAR_FILE="./target/MyWebsite.war"
 
           if [ ! -f "$WAR_FILE" ]; then
@@ -65,19 +71,25 @@ jobs:
           curl --fail-with-body \
             --user "$TOMCAT_USER:$TOMCAT_PASSWORD" \
             --upload-file "$WAR_FILE" \
-            "http://${TOMCAT_HOST}:8080/manager/text/deploy?path=/MyWebsite&update=true"
+            "${TOMCAT_BASE_URL}/manager/text/deploy?path=/MyWebsite&update=true"
 
       - name: Verify Deployment
         env:
-          TOMCAT_URL: ${{ secrets.TOMCAT_URL }}
+          TOMCAT_HOST: ${{ secrets.TOMCAT_HOST }}
         run: |
           if [ -z "$TOMCAT_HOST" ]; then
             echo "TOMCAT_HOST secret is not configured."
             exit 1
           fi
 
+          case "$TOMCAT_HOST" in
+            http://*|https://*) TOMCAT_BASE_URL="${TOMCAT_HOST%/}" ;;
+            *:*) TOMCAT_BASE_URL="http://${TOMCAT_HOST%/}" ;;
+            *) TOMCAT_BASE_URL="http://${TOMCAT_HOST}:8080" ;;
+          esac
+
           curl --fail \
-            "http://${TOMCAT_HOST}:8080/MyWebsite/"
+            "${TOMCAT_BASE_URL}/MyWebsite/"
       - name: Upload JaCoCo Coverage Report
         uses: actions/upload-artifact@v4
         with:
