@@ -44,34 +44,25 @@ jobs:
           format: 'table'
           exit-code: '1'
           ignore-unfixed: true
-      - name: Deploy MyWebApplication
+      - name: Deploy MyWebsite to Tomcat 11
         env:
           TOMCAT_USER: ${{ secrets.TOMCAT_USER }}
           TOMCAT_PASSWORD: ${{ secrets.TOMCAT_PASSWORD }}
         run: |
-          WAR_FILE=$(find ./deployment -name "*.war" -print -quit)
-
-          if [ -z "$WAR_FILE" ]; then
-            echo "WAR file not found"
-            exit 1
-          fi
-
           curl --fail-with-body \
             --user "$TOMCAT_USER:$TOMCAT_PASSWORD" \
-            --upload-file "$WAR_FILE" \
-            "http://localhost:8080/manager/text/deploy?path=/MyWebApplication&update=true"
-
+            --upload-file ./deployment/MyWebsite.war \
+            "http://localhost:8080/manager/text/deploy?path=/MyWebsite&update=true"
       - name: Verify Deployment
         run: |
           curl --fail \
-            http://localhost:8080/manager/text/list
+            http://localhost:8080/MyWebsite/
       - name: Upload WAR Artifact
         uses: actions/upload-artifact@v4
         with:
           name: portfolio-war
-          path: target/*.war
+          path: target/MyWebsite.war
           if-no-files-found: error
-
       - name: Upload JaCoCo Coverage Report
         uses: actions/upload-artifact@v4
         with:
