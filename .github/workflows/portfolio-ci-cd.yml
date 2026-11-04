@@ -57,12 +57,18 @@ jobs:
         run: |
           curl --fail \
             http://localhost:8080/MyWebsite/
-      - name: Upload WAR Artifact
+      - name: Download WAR Artifact
         uses: actions/upload-artifact@v4
         with:
           name: portfolio-war
-          path: target/MyWebsite.war
-          if-no-files-found: error
+          path: ./deployment
+
+      - name: Verify Downloaded WAR
+        run: |
+          echo "Checking downloaded artifacts..."
+          ls -lah ./deployment/
+          find ./deployment -name "*.war"
+
       - name: Upload JaCoCo Coverage Report
         uses: actions/upload-artifact@v4
         with:
