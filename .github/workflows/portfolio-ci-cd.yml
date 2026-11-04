@@ -43,8 +43,28 @@ jobs:
           severity: 'HIGH,CRITICAL'
           format: 'table'
           exit-code: '1'
-          ignore-unfixed: true      
+          ignore-unfixed: true
+      - name: Deploy MyWebApplication
+        env:
+          TOMCAT_USER: ${{ secrets.TOMCAT_USER }}
+          TOMCAT_PASSWORD: ${{ secrets.TOMCAT_PASSWORD }}
+        run: |
+          WAR_FILE=$(find ./deployment -name "*.war" -print -quit)
 
+          if [ -z "$WAR_FILE" ]; then
+            echo "WAR file not found"
+            exit 1
+          fi
+
+          curl --fail-with-body \
+            --user "$TOMCAT_USER:$TOMCAT_PASSWORD" \
+            --upload-file "$WAR_FILE" \
+            "http://localhost:8080/manager/text/deploy?path=/MyWebApplication&update=true"
+
+      - name: Verify Deployment
+        run: |
+          curl --fail \
+            http://localhost:8080/manager/text/list
       - name: Upload WAR Artifact
         uses: actions/upload-artifact@v4
         with:
