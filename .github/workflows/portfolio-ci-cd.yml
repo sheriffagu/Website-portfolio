@@ -49,7 +49,7 @@ jobs:
           TOMCAT_USER: ${{ secrets.TOMCAT_USER }}
           TOMCAT_PASSWORD: ${{ secrets.TOMCAT_PASSWORD }}
         run: |
-          WAR_FILE="./deployment/MyWebsite.war"
+          WAR_FILE="./target/MyWebsite.war"
 
           if [ ! -f "$WAR_FILE" ]; then
             echo "WAR file not found!"
