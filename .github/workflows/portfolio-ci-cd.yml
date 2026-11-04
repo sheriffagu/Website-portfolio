@@ -49,26 +49,22 @@ jobs:
           TOMCAT_USER: ${{ secrets.TOMCAT_USER }}
           TOMCAT_PASSWORD: ${{ secrets.TOMCAT_PASSWORD }}
         run: |
+          WAR_FILE="./deployment/MyWebsite.war"
+
+          if [ ! -f "$WAR_FILE" ]; then
+            echo "WAR file not found!"
+            exit 1
+          fi
+
           curl --fail-with-body \
             --user "$TOMCAT_USER:$TOMCAT_PASSWORD" \
-            --upload-file ./deployment/MyWebsite.war \
+            --upload-file "$WAR_FILE" \
             "http://localhost:8080/manager/text/deploy?path=/MyWebsite&update=true"
+
       - name: Verify Deployment
         run: |
           curl --fail \
             http://localhost:8080/MyWebsite/
-      - name: Download WAR Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: portfolio-war
-          path: ./deployment
-
-      - name: Verify Downloaded WAR
-        run: |
-          echo "Checking downloaded artifacts..."
-          ls -lah ./deployment/
-          find ./deployment -name "*.war"
-
       - name: Upload JaCoCo Coverage Report
         uses: actions/upload-artifact@v4
         with:
