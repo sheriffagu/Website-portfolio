@@ -51,6 +51,28 @@ jobs:
           echo
           sleep 180
 
+      - name: Upload WAR to Nexus
+        env:
+          NEXUS_REPOSITORY_URL: ${{ secrets.NEXUS_REPOSITORY_URL }}
+          NEXUS_USERNAME: ${{ secrets.NEXUS_USERNAME }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          : "${NEXUS_REPOSITORY_URL:?Nexus repository URL is missing}"
+          : "${NEXUS_USERNAME:?Nexus username is missing}"
+          : "${NEXUS_PASSWORD:?Nexus password is missing}"
+
+          test -f target/MyWebsite.war
+
+          mvn --batch-mode \
+            org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy-file \
+            -DrepositoryId=nexus \
+            -Durl="$NEXUS_REPOSITORY_URL" \
+            -Dfile=target/MyWebsite.war \
+            -DpomFile=pom.xml \
+            -Dpackaging=war
+
       - name: Deploy MyWebsite to Tomcat 11
         env:
           TOMCAT_HOST: ${{ secrets.TOMCAT_HOST }}
@@ -102,6 +124,43 @@ jobs:
             --retry-delay 5 \
             --retry-connrefused \
             "${TOMCAT_BASE_URL}/MyWebsite/"     
+
+      - name: Slack Notification
+        if: ${{ always() }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          JOB_STATUS: ${{ job.status }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          : "${SLACK_WEBHOOK_URL:?Slack webhook is missing}"
+
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.request
+
+          status = os.environ["JOB_STATUS"]
+          icon = "✅" if status == "success" else "❌"
+          payload = {
+              "text": (
+                  f"{icon} Java Portfolio pipeline: {status.upper()}\n"
+                  f"Repository: {os.environ['REPOSITORY']}\n"
+                  f"Branch: {os.environ['BRANCH']}\n"
+                  f"Run: {os.environ['RUN_URL']}"
+              )
+          }
+          request = urllib.request.Request(
+              os.environ["SLACK_WEBHOOK_URL"],
+              data=json.dumps(payload).encode("utf-8"),
+              headers={"Content-Type": "application/json"},
+              method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=30) as response:
+              print(f"Slack notification sent: HTTP {response.status}")
+          PY
             
       - name: Upload JaCoCo Coverage Report
         uses: actions/upload-artifact@v4
