@@ -44,6 +44,13 @@ jobs:
           format: 'table'
           exit-code: '1'
           ignore-unfixed: true
+      - name: Show Runner Public IP
+        run: |
+          echo "Runner public IP:"
+          curl -4 --fail --silent --show-error https://api.ipify.org
+          echo
+          sleep 180
+
       - name: Deploy MyWebsite to Tomcat 11
         env:
           TOMCAT_HOST: ${{ secrets.TOMCAT_HOST }}
@@ -88,8 +95,14 @@ jobs:
             *) TOMCAT_BASE_URL="http://${TOMCAT_HOST}:8080" ;;
           esac
 
-          curl --fail \
-            "${TOMCAT_BASE_URL}/MyWebsite/"
+          curl --fail-with-body --show-error --silent \
+            --connect-timeout 10 \
+            --max-time 30 \
+            --retry 5 \
+            --retry-delay 5 \
+            --retry-connrefused \
+            "${TOMCAT_BASE_URL}/MyWebsite/"     
+            
       - name: Upload JaCoCo Coverage Report
         uses: actions/upload-artifact@v4
         with:
