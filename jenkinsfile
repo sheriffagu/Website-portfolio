@@ -75,7 +75,8 @@ pipeline {
                  slackSend channel: 'sep-2026--class,devops', message: 'ci process complete'
              }
          }
-         // the Ci process ends here 
+         // the Ci process ends here
     }
 }
 
+                                                          
