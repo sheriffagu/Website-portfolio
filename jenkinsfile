@@ -1,0 +1,81 @@
+pipeline {
+    agent any
+    tools {
+    maven 'maven3'
+    }
+// the CI process bedings from this point
+    stages {
+        stage('checkout') {
+    steps {
+        checkout scmGit(branches: [[name: '*/main']], extensions: [], userRemoteConfigs: [[credentialsId: 'ca938365-8626-411f-9f43-90cffaaa585b', url: 'https://github.com/sheriffagu/Website-portfolio.git']])
+            }
+        }
+        stage('maven build') {
+            steps {
+                echo 'building myWebsite and generating coverage with jacoco'
+              sh 'mvn clean verify '
+            }
+        }
+         stage('code coverage') {
+             steps {
+                 jacoco()
+             }
+         }
+          stage('code scannig') {
+             steps {
+               withSonarQubeEnv(
+            installationName: 'sonarQube',
+            credentialsId: 'fc23cd78-600c-4d00-afc3-5cb24eab0e57'
+        ) {
+            sh '''
+                mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                    -Dsonar.projectKey=MyWebsite \
+                    -Dsonar.projectName=MyWebsite \
+            '''
+              }
+          }
+       }
+       stage('Quality Gate') {
+          steps {
+        timeout(time: 5, unit: 'MINUTES') {
+            waitForQualityGate abortPipeline: true
+        }
+    }
+}
+         stage('trivy') {
+             steps {
+                 sh 'trivy fs .'
+             }
+         }
+         stage('binary storage') {
+             steps {
+                 nexusArtifactUploader artifacts: [[artifactId: 'MyWebsite', classifier: '', file: 'target/MyWebsite.war', type: 'war']], credentialsId: '27ac6b9b-2606-4d62-a9ac-102d3a3be48b', groupId: 'com.mywebsite', nexusUrl: 'ec2-52-15-116-252.us-east-2.compute.amazonaws.com:8081', nexusVersion: 'nexus3', protocol: 'http', repository: 'GitHub-action-snapshots', version: '1.0.0-SNAPSHOT'
+             }
+         }
+         stage('deploy to Tomcat11') {
+             steps {
+                 withCredentials([
+            usernamePassword(
+                credentialsId: 'f6b39c05-aa02-4b9b-bf20-1632a6012b56',
+                usernameVariable: 'TOMCAT_USER',
+                passwordVariable: 'TOMCAT_PASSWORD'
+            )
+        ]) {
+            sh '''
+                curl --fail --show-error \
+                --user "$TOMCAT_USER:$TOMCAT_PASSWORD" \
+                --upload-file target/MyWebsite.war \
+                "http://ec2-3-12-196-6.us-east-2.compute.amazonaws.com:8080/manager/text/deploy?path=/MyWebsite&update=true"
+            '''
+        }
+    }
+}
+         stage('slack notifier') {
+             steps {
+                 slackSend channel: 'sep-2026--class,devops', message: 'ci process complete'
+             }
+         }
+         // the Ci process ends here 
+    }
+}
+
