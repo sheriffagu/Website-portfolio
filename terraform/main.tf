@@ -1,3 +1,4 @@
+
 terraform {
   required_providers {
     aws = {
@@ -17,10 +18,10 @@ data "aws_instance" "existing" {
 }
 
 resource "aws_instance" "devops_servers" {
-  for_each = toset([
-    "terraform-QA",
-    "terraform-UAT"
-  ])
+  lifecycle {
+    prevent_destroy = true
+  }
+  for_each = toset(["terraform-QA", "terraform-UAT"])
 
   ami                    = data.aws_instance.existing.ami
   instance_type          = "t3.micro"
@@ -28,8 +29,17 @@ resource "aws_instance" "devops_servers" {
   vpc_security_group_ids = data.aws_instance.existing.vpc_security_group_ids
   key_name               = data.aws_instance.existing.key_name
 
-  monitoring    = true
-  ebs_optimized = true
+  monitoring    = false
+  ebs_optimized = false
+
+  # EBS encryption for new instances
+  root_block_device {
+    encrypted = false
+  }
+
+  # Attach an IAM instance profile
+  # Requires the profile to exist in AWS
+  # iam_instance_profile = aws_iam_instance_profile.app.name
 
   metadata_options {
     http_endpoint = "enabled"
@@ -37,7 +47,7 @@ resource "aws_instance" "devops_servers" {
   }
 
   tags = {
-    Name      = each.key
+    Name      = each.key == "terraform-QA" ? "TOMCAT-QA" : "TOMCAT-UAT"
     ManagedBy = "Terraform"
   }
 }
