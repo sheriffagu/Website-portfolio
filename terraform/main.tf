@@ -10,7 +10,6 @@ terraform {
 
 provider "aws" {
   region  = "us-east-2"
-  profile = "default"
 }
 
 data "aws_instance" "existing" {
