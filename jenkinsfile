@@ -1,21 +1,103 @@
 pipeline {
     agent any
+
     tools {
-    maven 'maven3'
+        maven 'maven3'
     }
-// the CI process bedings from this point
+
+    // the CI process bedings from this point
     stages {
+
         stage('checkout') {
-    steps {
-        checkout scmGit(branches: [[name: '*/main']], extensions: [], userRemoteConfigs: [[credentialsId: 'ca938365-8626-411f-9f43-90cffaaa585b', url: 'https://github.com/sheriffagu/Website-portfolio.git']])
+            steps {
+                checkout scmGit(
+                    branches: [[name: '*/main']],
+                    extensions: [],
+                    userRemoteConfigs: [[
+                        credentialsId: 'ca938365-8626-411f-9f43-90cffaaa585b',
+                        url: 'https://github.com/sheriffagu/Website-portfolio.git'
+                    ]]
+                )
             }
         }
+
+        stage('Checkov Security Scan') {
+            steps {
+                sh '/opt/checkov-venv/bin/checkov -d terraform --framework terraform || true'
+            }
+        }
+
+        stage('Verify DevOps Tools') {
+            steps {
+                sh '''
+                    /opt/checkov-venv/bin/checkov --version
+                    terraform version
+                    ansible --version
+                    ls -la
+                    ls -la terraform
+                '''
+            }
+        }
+
+        // 3. TERRAFORM INIT AND VALIDATE
+        stage('Terraform Init and Validate') {
+            steps {
+                dir('terraform') {
+                    sh 'terraform init -input=false'
+                    sh 'terraform fmt -check'
+                    sh 'terraform validate'
+                }
+            }
+        }
+
+        // 4. TERRAFORM PLAN
+        stage('Terraform Plan') {
+            when {
+                expression { true }
+            }
+
+            steps {
+                dir('terraform') {
+                    sh 'terraform plan -input=false -out=tfplan'
+                    sh 'terraform show -no-color tfplan'
+                }
+            }
+        }
+
+        // 6. TERRAFORM APPLY
+        stage('Terraform Apply') {
+            when {
+                expression { false }
+            }
+
+            steps {
+                dir('terraform') {
+                    sh 'terraform apply -input=false tfplan'
+                }
+            }
+        }
+
+        // 7. ANSIBLE CONFIGURATION
+        stage('Ansible Configuration') {
+            steps {
+                sshagent(credentials: ['qa-ansible-ssh']) {
+                    sh '''
+                        ansible-playbook \
+                          -i /home/ubuntu/ansible-project/inventory.ini \
+                          /home/ubuntu/ansible-project/install-java-qa.yml \
+                          --limit qa
+                    '''
+                }
+            }
+        }
+
         stage('maven build') {
             steps {
                 echo 'building myWebsite and generating coverage with jacoco'
-              sh 'mvn clean verify '
+                sh 'mvn clean verify '
             }
         }
+<<<<<<< HEAD
          stage('code coverage') {
              steps {
                  jacoco()
@@ -80,3 +162,121 @@ pipeline {
 }
 
                                                           
+=======
+
+        stage('code coverage') {
+            steps {
+                jacoco()
+            }
+        }
+
+        stage('code scannig') {
+            steps {
+                withSonarQubeEnv(
+                    installationName: 'sonarQube',
+                    credentialsId: 'a8536b7d-fefb-462d-8c47-ceace043bcb5'
+                ) {
+                    sh '''
+                        mvn org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                            -Dsonar.projectKey=MyWebsite \
+                            -Dsonar.projectName=MyWebsite \
+                    '''
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('trivy') {
+            steps {
+                sh 'trivy fs .'
+            }
+        }
+
+        stage('binary storage') {
+            steps {
+                nexusArtifactUploader artifacts: [[
+                    artifactId: 'MyWebsite',
+                    classifier: '',
+                    file: 'target/MyWebsite.war',
+                    type: 'war'
+                ]],
+                credentialsId: 'cf9a083f-ac13-4884-9438-28b1c1e79d81',
+                groupId: 'com.mywebsite',
+                nexusUrl: 'ec2-3-142-219-88.us-east-2.compute.amazonaws.com:8081',
+                nexusVersion: 'nexus3',
+                protocol: 'http',
+                repository: 'GitHub-action-snapshots',
+                version: '1.0.0-SNAPSHOT'
+            }
+        }
+
+        stage('deploy to Tomcat11') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'tomcat-deploy',
+                        usernameVariable: 'TOMCAT_USER',
+                        passwordVariable: 'TOMCAT_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        curl --fail --show-error \
+                        --user "$TOMCAT_USER:$TOMCAT_PASSWORD" \
+                        --upload-file target/MyWebsite.war \
+                        "http://ec2-18-218-30-7.us-east-2.compute.amazonaws.com:8080//manager/text/deploy?path=/MyWebsite&update=true"
+                    '''
+                }
+            }
+        }
+
+        stage('slack notifier') {
+            steps {
+                slackSend channel: 'sep-2026--class,devops',
+                          message: 'ci process complete'
+            }
+        }
+
+        // the Ci process ends here
+
+        stage('approval to qa') {
+            steps {
+                echo "Approval needed from manager"
+
+                timeout(time: 7, unit: 'DAYS') {
+                    input message: 'Approval needed from manager',
+                          ok: 'Approve'
+                }
+            }
+        }
+
+        stage('deploy to qa') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'tomcat-deploy',
+                        usernameVariable: 'TOMCAT_USER',
+                        passwordVariable: 'TOMCAT_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        curl --fail --show-error \
+                        --user "$TOMCAT_USER:$TOMCAT_PASSWORD" \
+                        --upload-file target/MyWebsite.war \
+                        "http://ec2-18-118-121-198.us-east-2.compute.amazonaws.com:8080/manager/text/deploy?path=/MyWebsite&update=true"
+                    '''
+                }
+            }
+        }
+
+    } // closes stages
+
+} // closes pipeline
+>>>>>>> e24438a (updateing jenkinsfile with terraform and ansible)
+
