@@ -97,7 +97,7 @@ pipeline {
                 sh 'mvn clean verify '
             }
         }
-<<<<<<< HEAD
+
          stage('code coverage') {
              steps {
                  jacoco()
@@ -162,7 +162,7 @@ pipeline {
 }
 
                                                           
-=======
+
 
         stage('code coverage') {
             steps {
