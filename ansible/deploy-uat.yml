@@ -1,0 +1,21 @@
+
+---
+- name: Deploy MyWebsite to UAT
+  hosts: uat
+  become: yes
+
+  tasks:
+    - name: Deploy WAR file to Tomcat
+      ansible.builtin.copy:
+        src: /var/lib/jenkins/workspace/MyWebsiteApplication/target/MyWebsite.war
+        dest: /opt/tomcat11/webapps/MyWebsite.war
+        owner: tomcat
+        group: tomcat
+        mode: "0644"
+      notify: Restart Tomcat
+
+  handlers:
+    - name: Restart Tomcat
+      ansible.builtin.systemd_service:
+        name: tomcat11
+        state: restarted

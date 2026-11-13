@@ -1,0 +1,89 @@
+
+---
+- name: Install Tomcat 11 on QA
+  hosts: qa
+  become: yes
+
+  vars:
+    tomcat_version: "11.0.27"
+    tomcat_home: /opt/tomcat11
+    tomcat_archive: "apache-tomcat-{{ tomcat_version }}.tar.gz"
+    tomcat_url: "https://downloads.apache.org/tomcat/tomcat-11/v{{ tomcat_version }}/bin/{{ tomcat_archive }}"
+    tomcat_checksum: "sha512:a617896307cada4884b24f80c4e977ddad8b3e0f88ce0e2a6eea29d5f332498e276ae5976c227a9c8daecf05c7c90def684a3766dd5a81f47a56d8b1adf43dc3"
+
+  tasks:
+    - name: Create Tomcat user
+      ansible.builtin.user:
+        name: tomcat
+        system: yes
+        shell: /usr/sbin/nologin
+        create_home: no
+
+    - name: Download Tomcat 11
+      ansible.builtin.get_url:
+        url: "{{ tomcat_url }}"
+        dest: "/tmp/{{ tomcat_archive }}"
+        checksum: "{{ tomcat_checksum }}"
+
+    - name: Extract Tomcat 11
+      ansible.builtin.unarchive:
+        src: "/tmp/{{ tomcat_archive }}"
+        dest: /opt
+        remote_src: yes
+        creates: "/opt/apache-tomcat-{{ tomcat_version }}"
+
+    - name: Create Tomcat home symlink
+      ansible.builtin.file:
+        src: "/opt/apache-tomcat-{{ tomcat_version }}"
+        dest: "{{ tomcat_home }}"
+        state: link
+
+    - name: Set Tomcat ownership
+      ansible.builtin.file:
+        path: "/opt/apache-tomcat-{{ tomcat_version }}"
+        owner: tomcat
+        group: tomcat
+        recurse: yes
+
+    - name: Create Tomcat systemd service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/tomcat11.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Apache Tomcat 11
+          After=network.target
+
+          [Service]
+          Type=simple
+          User=tomcat
+          Group=tomcat
+          Environment=JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64
+          Environment=CATALINA_HOME=/opt/tomcat11
+          ExecStart=/opt/tomcat11/bin/catalina.sh run
+          Restart=on-failure
+
+          [Install]
+          WantedBy=multi-user.target
+      register: service_file
+
+    - name: Enable and start Tomcat
+      ansible.builtin.systemd_service:
+        name: tomcat11
+        daemon_reload: "{{ service_file.changed }}"
+        enabled: yes
+        state: started
+
+    - name: Verify Tomcat responds locally
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/
+        status_code: 200
+      register: tomcat_response
+      retries: 10
+      delay: 3
+      until: tomcat_response.status == 200
+
+    - name: Display Tomcat status
+      ansible.builtin.debug:
+        msg: "Tomcat 11 is running on QA port 8080"
+
